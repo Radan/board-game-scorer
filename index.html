@@ -33,10 +33,6 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 #home h1{font-size:36px;margin-bottom:16px}
 #tabs{display:inline-flex;padding:2px;margin-bottom:12px}
 #tabs button{flex:none;min-height:36px;padding:4px 12px;font-size:14px}
-.set #gd{flex:1 0 100%}
-#qk{display:flex;gap:8px;overflow-x:auto;margin:8px -16px 0;padding:3px 16px;scrollbar-width:none}
-#qk button{flex:none;font-size:14px;min-height:40px;padding:6px 12px}
-#qk [aria-pressed=true]{background:var(--go);color:var(--goink)}
 #agh{color:var(--dim)}
 #ps{margin-inline:0;display:grid}
 .pr{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:var(--c);color:var(--f)}
@@ -65,9 +61,9 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 <button id="add">Add player</button>
 <p id="agh">Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.</p>
 <div class="set">
-<div id="gd"><label class="lb" for="gn">Game (optional)</label><input id="gn" maxlength="30" autocomplete="off" placeholder="Type a name or pick one"><div id="qk"></div></div>
 <div><span class="lb">Winner has the</span><div class="seg"><button id="hi">Highest score</button><button id="lo">Lowest score</button></div></div>
-<div><label class="lb" for="tg">Play to (optional)</label><input id="tg" inputmode="numeric" maxlength="6" placeholder="No limit"></div>
+<div><label class="lb" for="tg">Target score (optional)</label><input id="tg" inputmode="numeric" maxlength="6" placeholder="No target"></div>
+<div><label class="lb" for="gn">Game name (optional)</label><input id="gn" maxlength="30" autocomplete="off"></div>
 </div>
 <button id="start" class="go">Start scoring</button>
 <section id="past"></section>
@@ -206,20 +202,13 @@ async function awake(){
   }catch{}}
 document.addEventListener('visibilitychange',awake);
 
-// Quick picks: the user's own recent games first, then these. t = target score, low = lowest wins.
-const Q=[{n:'Flip 7',t:200},{n:'Skyjo',t:100,low:true},{n:'Uno',t:500},{n:'6 nimmt!',t:66,low:true}];
-const same=(a,b)=>a.trim().toLowerCase()===b.trim().toLowerCase();
-function picks(){const o=[];for(const q of [...list().filter(g=>g.kind!=='agricola'&&g.name).map(g=>({n:g.name,t:g.target,low:g.low})).slice(0,40),...Q])if(!o.some(x=>same(x.n,q.n)))o.push(q);
-  const mine=o.filter(x=>!Q.some(q=>same(q.n,x.n))).slice(0,6);return o.filter(x=>mine.includes(x)||Q.some(q=>same(q.n,x.n)))}
-function drawPicks(){$('qk').innerHTML=picks().map((q,i)=>`<button data-q="${i}" aria-pressed="${same(q.n,set.gn)}">${esc(q.n)}</button>`).join('')}
-function use(q){set.gn=q.n;set.tg=q.t||'';set.low=!!q.low}
 function fresh(){const l=list()[0],o=list().find(g=>g.kind!=='agricola');return{kind:l?.kind||'pad',ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:!!o?.low,tg:o?.target||'',gn:o?.name||''}}
 function drawSet(){
   const ag=set.kind==='agricola';document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===set.kind));
   document.querySelector('.set').hidden=ag;$('agh').hidden=!ag;$('start').textContent=ag?'Score the farms':'Start scoring';
   $('ps').innerHTML=set.ps.map((p,i)=>`<div class="pr" style="${col(p.c)}">${M}<input id="n${i}" data-i="${i}" maxlength="16" autocomplete="off" placeholder="Player ${i+1}" aria-label="Player ${i+1} name" value="${esc(p.n)}">${set.ps.length>1?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('');
   $('add').hidden=set.ps.length>=8;$('hi').setAttribute('aria-pressed',!set.low);$('lo').setAttribute('aria-pressed',set.low);
-  $('tg').value=set.tg;$('gn').value=set.gn;drawPicks()}
+  $('tg').value=set.tg;$('gn').value=set.gn}
 function drawPast(){
   const l=list().slice(0,60);
   $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.kind==='agricola'?'Agricola: '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
@@ -290,10 +279,8 @@ $('farm').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.h)a.house=+b.dataset.h;else a[k]=Math.min(c.max??99,Math.max(c.min??0,a[k]+ +b.dataset.s));
   save(g);drawFarm()};
 $('hi').onclick=()=>{set.low=false;drawSet()};$('lo').onclick=()=>{set.low=true;drawSet()};
-$('tg').oninput=e=>{e.target.value=set.tg=e.target.value.replace(/\D/g,'')};$('gn').oninput=e=>{set.gn=e.target.value;const q=picks().find(q=>same(q.n,set.gn));if(q){const n=set.gn;use(q);set.gn=n;drawSet()}else drawPicks()};
-$('qk').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=picks()[b.dataset.q],x=$('qk').scrollLeft;
-  same(q.n,set.gn)?use({n:''}):use(q);drawSet();$('qk').scrollLeft=x};
-$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});const ag=set.kind==='agricola';begin({kind:set.kind,name:ag?'Agricola':Q.find(q=>same(q.n,set.gn))?.n||set.gn.trim(),low:!ag&&set.low,target:ag?0:+set.tg||0,players:set.ps.map((p,i)=>mk({n:p.n.trim()||'Player '+(i+1),c:p.c},set.kind))})};
+$('tg').oninput=e=>{e.target.value=set.tg=e.target.value.replace(/\D/g,'')};$('gn').oninput=e=>set.gn=e.target.value;
+$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});const ag=set.kind==='agricola';begin({kind:set.kind,name:ag?'Agricola':set.gn.trim(),low:!ag&&set.low,target:ag?0:+set.tg||0,players:set.ps.map((p,i)=>mk({n:p.n.trim()||'Player '+(i+1),c:p.c},set.kind))})};
 let arm=null;
 $('past').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.g){cur=b.dataset.g;who=0;undo=[];note='';show()}
