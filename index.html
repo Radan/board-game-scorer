@@ -31,6 +31,8 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 #home{max-width:640px;margin:auto;padding:20px 0 40px}
 #home>*{margin-inline:16px}
 #home h1{font-size:36px;margin-bottom:16px}
+#tabs{margin-bottom:20px}
+#agh{color:var(--dim)}
 #ps{margin-inline:0;display:grid}
 .pr{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:var(--c);color:var(--f)}
 .pr input{flex:1;background:none;border:0;border-bottom:2px solid transparent;font:24px "Lilita One","Arial Black",sans-serif;min-height:48px;padding:0}
@@ -52,9 +54,11 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 .g b{display:block;overflow-wrap:anywhere}.g span{color:var(--dim);font-size:14px}
 </style>
 <main id="home">
+<div class="seg" id="tabs"><button data-t="pad">Score pad</button><button data-t="agricola">Agricola</button></div>
 <h1>Who's playing?</h1>
 <div id="ps"></div>
 <button id="add">Add player</button>
+<p id="agh">Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.</p>
 <div class="set">
 <div><span class="lb">Winner has the</span><div class="seg"><button id="hi">Highest score</button><button id="lo">Lowest score</button></div></div>
 <div><label class="lb" for="tg">Play to (optional)</label><input id="tg" inputmode="numeric" maxlength="6" placeholder="No limit"></div>
@@ -80,13 +84,29 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 .b .num{font-size:clamp(44px,9vh,84px)}
 #game footer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
 #game footer button{padding:8px 4px}
+#game #ff{grid-template-columns:repeat(3,minmax(0,1fr))}
+#who{display:flex;overflow-x:auto;flex:none}
+#who button{flex:1 0 84px;border-radius:0;background:var(--c);color:var(--f);padding:8px 6px;opacity:.55;border-bottom:6px solid transparent}
+#who [aria-pressed=true]{opacity:1;border-color:var(--f)}
+#who span{display:block;overflow-wrap:anywhere;font-size:14px}
+#who .num{font-size:34px}
+#farm{flex:1;overflow-y:auto;padding:0 16px 12px;width:100%;max-width:640px;margin:auto}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) 44px 34px 44px 44px;align-items:center;border-bottom:1px solid var(--soft);padding:7px 0}
+.fr b{display:block;line-height:1.2}.fr small{font-size:13px;color:var(--dim);line-height:1.2;display:block}
+.fr button{padding:0;font-size:22px}
+.fr output{text-align:center;font-weight:800;font-size:18px}
+.fr .num{font-size:24px;text-align:right}
+.fr .seg{grid-column:1/-1;margin-top:8px}.fr .seg button{font-size:15px;min-height:40px}
 button:disabled{opacity:.4}
 </style>
 <main id="game" hidden>
 <header><button id="back">Games</button><h1 id="gt"></h1><button id="fin">Finish</button></header>
 <div id="msg" role="status" hidden></div>
 <div id="bands"></div>
-<footer><button id="undo">Undo</button><button id="log">Rounds</button><button id="dice">Who starts?</button><button id="again">Rematch</button></footer>
+<div id="who"></div>
+<div id="farm"></div>
+<footer id="ff"><button id="brk">Breakdown</button><button id="fre">Rematch</button><button id="fnx">Next player</button></footer>
+<footer id="pf"><button id="undo">Undo</button><button id="log">Rounds</button><button id="dice">Who starts?</button><button id="again">Rematch</button></footer>
 </main>
 
 <style>
@@ -106,6 +126,7 @@ th,td{padding:2px;text-align:center}
 thead th{padding:8px 6px;font-size:14px;background:var(--c);color:var(--f);min-width:64px}
 tbody th{color:var(--dim);font-weight:400;width:32px}
 td button{background:none;width:100%}
+tbody .br th{text-align:start;width:auto;padding:8px;color:var(--ink)}.br td{font-weight:700}.br{border-top:1px solid var(--soft)}.sum td{font-size:20px;font-weight:800}
 #logh{padding:0 16px 10px;margin:0;color:var(--dim)}
 </style>
 <dialog id="pad" aria-label="Enter points">
@@ -128,10 +149,33 @@ const M='<svg class="m" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6c
 const KEY='scorer.games';
 let games={},cur=null,set,pad=null,undo=[],note='';
 try{games=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
-const tot=p=>p.s.reduce((a,b)=>a+b,0);
+// Agricola: at[k] is the count that earns k+1 points; none (or too few) costs 1.
+const step=at=>n=>{const k=at.filter(x=>n>=x).length;return k||-1};
+const A=[
+  {k:'fields',n:'Fields',at:[2,3,4,5]},
+  {k:'past',n:'Pastures',at:[1,2,3,4]},
+  {k:'grain',n:'Grain',at:[1,4,6,8]},
+  {k:'veg',n:'Vegetables',at:[1,2,3,4]},
+  {k:'sheep',n:'Sheep',at:[1,4,6,8]},
+  {k:'boar',n:'Wild boar',at:[1,3,5,7]},
+  {k:'cattle',n:'Cattle',at:[1,2,4,6]},
+  {k:'unused',n:'Unused spaces',h:'−1 each',f:n=>-n,max:15},
+  {k:'stab',n:'Fenced stables',h:'1 each',f:n=>n,max:4},
+  {k:'rooms',n:'Rooms',f:(n,a)=>n*a.house,min:2,max:15,d:2},
+  {k:'fam',n:'Family members',h:'3 each',f:n=>3*n,min:2,max:5,d:2},
+  {k:'cards',n:'Card points',h:'Printed on improvements',f:n=>n,min:-50},
+  {k:'bonus',n:'Bonus points',h:'Earned from card effects',f:n=>n,min:-50},
+  {k:'beg',n:'Begging cards',h:'−3 each',f:n=>-3*n},
+  {k:'res',n:'Building resources left',h:'Tie-breaker only',f:()=>0,tie:true}];
+for(const c of A)if(c.at)c.f=step(c.at);
+const farm=()=>Object.fromEntries([['house',0],...A.map(c=>[c.k,c.d||0])]);
+const pts=(c,a)=>c.f(a[c.k],a)||0,sg=n=>String(n).replace('-','−');
+const tot=p=>p.a?A.reduce((t,c)=>t+pts(c,p.a),0):p.s.reduce((a,b)=>a+b,0);
 const list=()=>Object.values(games).filter(g=>!g.del).sort((a,b)=>b.at-a.at);
-const best=g=>{const t=g.players.map(tot),b=g.low?Math.min(...t):Math.max(...t);return g.players.filter((p,i)=>t[i]===b)};
-const played=g=>g.players.some(p=>p.s.length);
+const best=g=>{const t=g.players.map(tot),b=g.low?Math.min(...t):Math.max(...t);let w=g.players.filter((p,i)=>t[i]===b);
+  if(g.kind==='agricola'){const m=Math.max(...w.map(p=>p.a.res));w=w.filter(p=>p.a.res===m)}return w};
+const played=g=>g.players.some(p=>p.a?JSON.stringify(p.a)!==JSON.stringify(farm()):p.s.length);
+const mk=(p,kind)=>({n:p.n,c:p.c,s:[],...(kind==='agricola'?{a:farm()}:{})});
 const names=a=>a.map(p=>p.n).join(' and ');
 
 // Games are saved in this browser, on this phone.
@@ -147,16 +191,39 @@ async function awake(){
   }catch{}}
 document.addEventListener('visibilitychange',awake);
 
-function fresh(){const l=list()[0];return{ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:l?!!l.low:false,tg:l?.target||'',gn:l?.name||''}}
+function fresh(){const l=list()[0],o=list().find(g=>g.kind!=='agricola');return{kind:l?.kind||'pad',ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:!!o?.low,tg:o?.target||'',gn:o?.name||''}}
 function drawSet(){
+  const ag=set.kind==='agricola';document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===set.kind));
+  document.querySelector('.set').hidden=ag;$('agh').hidden=!ag;$('start').textContent=ag?'Score the farms':'Start scoring';
   $('ps').innerHTML=set.ps.map((p,i)=>`<div class="pr" style="${col(p.c)}">${M}<input id="n${i}" data-i="${i}" maxlength="16" autocomplete="off" placeholder="Player ${i+1}" aria-label="Player ${i+1} name" value="${esc(p.n)}">${set.ps.length>1?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('');
   $('add').hidden=set.ps.length>=8;$('hi').setAttribute('aria-pressed',!set.low);$('lo').setAttribute('aria-pressed',set.low);
   $('tg').value=set.tg;$('gn').value=set.gn}
 function drawPast(){
   const l=list().slice(0,60);
-  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.name||names(g.players).replaceAll(' and ',', '))}</b><span>${g.done?esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
+  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.kind==='agricola'?'Agricola: '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
+let who=0,built='';
+function drawFarm(){
+  const g=games[cur];who=Math.min(who,g.players.length-1);
+  const b=best(g),p=g.players[who],a=p.a,top=tot(b[0]),shared=g.players.filter(x=>tot(x)===top).length>1;
+  $('gt').textContent='Agricola';$('fin').textContent=g.done?'Reopen':'Finish';
+  $('msg').hidden=!g.done;
+  $('msg').innerHTML=`<span>${esc(b.length>1?`${names(b)} share the win on ${top}`:`${b[0].n} wins with ${top}${shared?', on building resources left':''}`)}</span>`;
+  $('who').innerHTML=g.players.map((x,i)=>`<button data-w="${i}" aria-pressed="${i===who}" style="${col(x.c)}"><span>${esc(x.n)}</span><span class="num">${sg(tot(x))}</span></button>`).join('');
+  if(built!==cur+who){built=cur+who;
+    $('farm').innerHTML=A.map(c=>`<div class="fr" data-f="${c.k}"><div><b>${c.n}</b><small></small></div><button data-s="-1" aria-label="Fewer: ${c.n}">−</button><output></output><button data-s="1" aria-label="More: ${c.n}">+</button><span class="num"></span>${c.k==='rooms'?`<div class="seg">${['Wood','Clay','Stone'].map((n,i)=>`<button data-h="${i}">${n}</button>`).join('')}</div>`:''}</div>`).join('');
+    $('farm').scrollTop=0}
+  A.forEach((c,i)=>{const e=$('farm').children[i],n=a[c.k],nx=c.at?.find(x=>x>n);
+    e.querySelector('small').textContent=c.at?(nx?`Next point at ${nx}`:'Full points'):c.k==='rooms'?['No points for wood','1 each for clay','2 each for stone'][a.house]:c.h;
+    e.querySelector('output').textContent=sg(n);e.querySelector('.num').textContent=c.tie?'':sg(pts(c,a));
+    e.querySelector('[data-s="-1"]').disabled=n<=(c.min??0);e.querySelector('[data-s="1"]').disabled=n>=(c.max??99);
+    e.querySelectorAll('[data-h]').forEach(h=>h.setAttribute('aria-pressed',+h.dataset.h===a.house))});
+  $('tb').innerHTML=`<table><thead><tr><th style="--c:none;--f:inherit"></th>${g.players.map(x=>`<th style="${col(x.c)}">${esc(x.n)}</th>`).join('')}</tr></thead><tbody>${A.filter(c=>!c.tie).map(c=>`<tr class="br"><th>${c.n}</th>${g.players.map(x=>`<td>${sg(pts(c,x.a))}</td>`).join('')}</tr>`).join('')}<tr class="br sum"><th>Total</th>${g.players.map(x=>`<td>${sg(tot(x))}</td>`).join('')}</tr></tbody></table>`;
+  $('logh').textContent='Points in each category.'}
 function drawGame(){
   const g=games[cur];if(!g)return;
+  const ag=g.kind==='agricola';for(const i of ['who','farm','ff'])$(i).hidden=!ag;for(const i of ['bands','pf'])$(i).hidden=ag;
+  document.querySelector('#rounds .nm').textContent=ag?'Breakdown':'Rounds';
+  if(ag)return drawFarm();
   const b=best(g),on=played(g),t=g.players.map(tot);
   $('gt').textContent=g.name||'Scores';$('fin').textContent=g.done?'Reopen':'Finish';
   $('bands').innerHTML=g.players.map((p,i)=>{
@@ -187,18 +254,25 @@ function commit(next){
   save(g);drawGame();
   if(next)openPad((pad.i+1)%g.players.length);else{$('pad').close()}}
 function show(){$('home').hidden=!!cur;$('game').hidden=!cur;if(cur)drawGame();else{drawSet();drawPast()}awake()}
-function begin(o){const now=Date.now(),g={id:'g'+now.toString(36)+Math.random().toString(36).slice(2,6),made:now,name:o.name,low:o.low,target:o.target,done:false,players:o.players};save(g);cur=g.id;undo=[];note='';show()}
+function begin(o){const now=Date.now(),g={id:'g'+now.toString(36)+Math.random().toString(36).slice(2,6),made:now,kind:o.kind||'pad',name:o.name,low:o.low,target:o.target,done:false,players:o.players};save(g);cur=g.id;who=0;undo=[];note='';show()}
 
 $('keys').innerHTML=['1','2','3','4','5','6','7','8','9','±','0','⌫'].map(k=>`<button data-k="${k}"${k==='±'?' aria-label="Plus or minus"':k==='⌫'?' aria-label="Delete digit"':''}>${k==='±'?'+/−':k}</button>`).join('');
 $('ps').oninput=e=>set.ps[e.target.dataset.i].n=e.target.value;
 $('ps').onclick=e=>{const x=e.target.dataset.x;if(x!=null){set.ps.splice(x,1);drawSet()}};
 $('add').onclick=()=>{const c=C.findIndex((_,i)=>!set.ps.some(p=>p.c===i));set.ps.push({n:'',c});drawSet();$('n'+(set.ps.length-1)).focus()};
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){set.kind=t;drawSet()}};
+$('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.w;drawFarm()}};
+$('fnx').onclick=()=>{who=(who+1)%games[cur].players.length;drawFarm();$('who').children[who].scrollIntoView({inline:'center',block:'nearest'})};
+$('farm').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  const g=games[cur],a=g.players[who].a,k=b.closest('.fr').dataset.f,c=A.find(x=>x.k===k);
+  if(b.dataset.h)a.house=+b.dataset.h;else a[k]=Math.min(c.max??99,Math.max(c.min??0,a[k]+ +b.dataset.s));
+  save(g);drawFarm()};
 $('hi').onclick=()=>{set.low=false;drawSet()};$('lo').onclick=()=>{set.low=true;drawSet()};
 $('tg').oninput=e=>{e.target.value=set.tg=e.target.value.replace(/\D/g,'')};$('gn').oninput=e=>set.gn=e.target.value;
-$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});begin({name:set.gn.trim(),low:set.low,target:+set.tg||0,players:set.ps.map((p,i)=>({n:p.n.trim()||'Player '+(i+1),c:p.c,s:[]}))})};
+$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});const ag=set.kind==='agricola';begin({kind:set.kind,name:ag?'Agricola':set.gn.trim(),low:!ag&&set.low,target:ag?0:+set.tg||0,players:set.ps.map((p,i)=>mk({n:p.n.trim()||'Player '+(i+1),c:p.c},set.kind))})};
 let arm=null;
 $('past').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.g){cur=b.dataset.g;undo=[];note='';show()}
+  if(b.dataset.g){cur=b.dataset.g;who=0;undo=[];note='';show()}
   else if(arm===b.dataset.d){games[arm].del=true;save(games[arm]);arm=null;drawPast()}
   else{drawPast();arm=b.dataset.d;const n=[...$('past').querySelectorAll('[data-d]')].find(x=>x.dataset.d===arm);if(n){n.textContent='Really delete?';n.focus()}}};
 $('back').onclick=()=>{cur=null;set=fresh();show()};
@@ -206,10 +280,10 @@ const finish=()=>{const g=games[cur];g.done=!g.done;note='';save(g);drawGame()};
 $('fin').onclick=finish;$('msg').onclick=e=>{if(e.target.id==='end')finish()};
 $('bands').onclick=e=>{const b=e.target.closest('.b');if(b)openPad(+b.dataset.p)};
 $('undo').onclick=()=>{const g=games[cur];g.players=JSON.parse(undo.pop());note='';save(g);drawGame()};
-$('log').onclick=()=>$('rounds').showModal();$('rc').onclick=()=>$('rounds').close();
+$('brk').onclick=$('log').onclick=()=>$('rounds').showModal();$('rc').onclick=()=>$('rounds').close();
 $('tb').onclick=e=>{const b=e.target.closest('button');if(b){$('rounds').close();openPad(+b.dataset.p,+b.dataset.r)}};
 $('dice').onclick=()=>{const p=games[cur].players;note=p[Math.floor(Math.random()*p.length)].n+' goes first';drawGame()};
-$('again').onclick=()=>{const g=games[cur];if(played(g)&&!g.done){g.done=true;save(g)}begin({name:g.name,low:g.low,target:g.target,players:g.players.map(p=>({n:p.n,c:p.c,s:[]}))})};
+$('fre').onclick=$('again').onclick=()=>{const g=games[cur];if(played(g)&&!g.done){g.done=true;save(g)}begin({kind:g.kind,name:g.name,low:g.low,target:g.target,players:g.players.map(p=>mk(p,g.kind))})};
 $('keys').onclick=e=>{const k=e.target.dataset.k;if(k)key(k)};
 $('one').onclick=()=>commit(false);$('next').onclick=()=>commit(true);
 $('pt').onclick=e=>{if(e.target.dataset.close!=null)$('pad').close()};

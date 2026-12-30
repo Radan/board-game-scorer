@@ -1,6 +1,6 @@
 # Board game scorer
 
-An installable, offline score keeper for 2–8 players. Plain HTML, CSS and JavaScript: no build step, no dependencies.
+An installable, offline score keeper for 2–8 players, with an end-of-game farm calculator for Agricola. Plain HTML, CSS and JavaScript: no build step, no dependencies.
 
 ## Run locally
 
