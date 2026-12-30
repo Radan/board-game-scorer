@@ -22,7 +22,9 @@ button,input{font:inherit;color:inherit}
 button{border:0;border-radius:12px;background:var(--soft);min-height:44px;padding:8px 14px;font-weight:700;cursor:pointer;touch-action:manipulation}
 button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px;font-weight:800}
 :focus-visible{outline:3px solid #1c8cff;outline-offset:2px}
-.m{width:34px;height:34px;flex:none;fill:currentColor}
+.m{width:34px;height:34px;flex:none;fill:currentColor;overflow:visible}
+.k{fill:#ffc31f;stroke:#5a3a00;stroke-width:3;stroke-linejoin:round}
+.cr{width:22px;height:17px;vertical-align:-2px;margin-inline-end:5px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -157,6 +159,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#
 const C=[['#ff6f59','#2b0a05'],['#4f46e5','#ffffff'],['#d4f35a','#1d2600'],['#c4a7ff','#1e0b45'],['#5ee6b0','#03291b'],['#262a35','#ffffff'],['#7cc8ff','#04243d'],['#ff9fcf','#3d0622']];
 const col=c=>{const x=C[c]||C[0];return `--c:${x[0]};--f:${x[1]}`};
 const M='<svg class="m" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6c-11 0-18 8-17 18-12 5-29 12-31 21-1 7 5 9 12 9h15C25 66 12 82 12 91c0 3 2 4 5 4h22c3 0 4-2 5-4l6-14 6 14c1 2 2 4 5 4h22c3 0 5-1 5-4 0-9-13-25-17-37h15c7 0 13-2 12-9-2-9-19-16-31-21C68 14 61 6 50 6z"/></svg>';
+const K='<path class="k" d="M31 10L27-14l12 9L50-20l11 15 12-9-4 24z"/>',MK=M.replace('0 0 100 100','-10 -23 120 120').replace('</svg>',K+'</svg>'),CR=`<svg class="cr" viewBox="24 -23 52 36" role="img" aria-label="Winner">${K}</svg>`;
 const KEY='scorer.games';
 let games={},cur=null,set,pad=null,undo=[],note='';
 try{games=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
@@ -211,7 +214,7 @@ function drawSet(){
   $('tg').value=set.tg;$('gn').value=set.gn}
 function drawPast(){
   const l=list().slice(0,60);
-  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.kind==='agricola'?'Agricola: '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
+  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.kind==='agricola'?'Agricola: '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?CR+esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
 let who=0,built='';
 function drawFarm(){
   const g=games[cur];who=Math.min(who,g.players.length-1);
@@ -219,7 +222,7 @@ function drawFarm(){
   $('gt').textContent='Agricola';$('fin').textContent=g.done?'Reopen':'Finish';
   $('msg').hidden=!g.done;
   $('msg').innerHTML=`<span>${esc(b.length>1?`${names(b)} share the win on ${top}`:`${b[0].n} wins with ${top}${shared?', on building resources left':''}`)}</span>`;
-  $('who').innerHTML=g.players.map((x,i)=>`<button data-w="${i}" aria-pressed="${i===who}" style="${col(x.c)}"><span>${esc(x.n)}</span><span class="num">${sg(tot(x))}</span></button>`).join('');
+  $('who').innerHTML=g.players.map((x,i)=>`<button data-w="${i}" aria-pressed="${i===who}" style="${col(x.c)}"><span>${g.done&&b.includes(x)?CR:''}${esc(x.n)}</span><span class="num">${sg(tot(x))}</span></button>`).join('');
   if(built!==cur+who){built=cur+who;
     $('farm').innerHTML=A.map(c=>`<div class="fr" data-f="${c.k}"><div><b>${c.n}</b><small></small></div><button data-s="-1" aria-label="Fewer: ${c.n}">−</button><output></output><button data-s="1" aria-label="More: ${c.n}">+</button><span class="num"></span>${c.k==='rooms'?`<div class="seg">${['Wood','Clay','Stone'].map((n,i)=>`<button data-h="${i}">${n}</button>`).join('')}</div>`:''}</div>`).join('');
     $('farm').scrollTop=0}
@@ -240,7 +243,7 @@ function drawGame(){
   $('bands').innerHTML=g.players.map((p,i)=>{
     const lead=on&&b.length<g.players.length&&b.includes(p),gap=Math.abs(t[i]-tot(b[0]));
     const s=!on?'Tap to add points':lead?(g.done?'Winner':b.length>1?'Tied for the lead':'Leading'):gap?gap+' behind':'Level';
-    return `<button class="b" data-p="${i}" style="${col(p.c)}">${M}<div><div class="nm">${esc(p.n)}</div><small>${s}${p.s.length?`, last ${p.s.at(-1)>0?'+':''}${p.s.at(-1)}`:''}</small></div><span class="num">${t[i]}</span></button>`}).join('');
+    return `<button class="b" data-p="${i}" style="${col(p.c)}">${g.done&&b.includes(p)?MK:M}<div><div class="nm">${esc(p.n)}</div><small>${s}${p.s.length?`, last ${p.s.at(-1)>0?'+':''}${p.s.at(-1)}`:''}</small></div><span class="num">${t[i]}</span></button>`}).join('');
   const hit=g.target&&t.some(x=>x>=g.target);
   const m=g.done?(b.length>1?`${names(b)} tie on ${tot(b[0])}`:`${b[0].n} wins with ${tot(b[0])}`):note||(hit?`${g.target} reached. ${g.players.some(p=>p.s.length!==g.players[0].s.length)?'Finish the round.':names(b)+(b.length>1?' tie.':' leads.')}`:'');
   $('msg').hidden=!m;$('msg').innerHTML=`<span>${esc(m)}</span>${g.done?'':hit&&!note?'<button id="end">End game</button>':''}`;

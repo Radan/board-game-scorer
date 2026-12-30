@@ -1,5 +1,5 @@
 // Raise the version whenever you change any file, so phones pick up the update.
-const CACHE = 'scorer-v6';
+const CACHE = 'scorer-v7';
 const FILES = ['./', 'manifest.webmanifest', 'lilita.woff2', 'nunito.woff2', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
