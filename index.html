@@ -106,7 +106,7 @@ button:disabled{opacity:.4}
 <div id="who"></div>
 <div id="farm"></div>
 <footer id="ff"><button id="brk">Breakdown</button><button id="fre">Rematch</button><button id="fnx">Next player</button></footer>
-<footer id="pf"><button id="undo">Undo</button><button id="log">Rounds</button><button id="dice">Who starts?</button><button id="again">Rematch</button></footer>
+<footer id="pf"><button id="undo">Undo</button><button id="log">Rounds</button><button id="ord">Order</button><button id="again">Rematch</button></footer>
 </main>
 
 <style>
@@ -120,6 +120,11 @@ dialog::backdrop{background:#0009}
 #keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 16px}
 #keys button{font:28px "Lilita One","Arial Black",sans-serif;min-height:56px}
 .act{display:grid;grid-template-columns:1fr 2fr;gap:8px;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.or{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px;background:var(--c);color:var(--f)}
+.or .nm{flex:1;font-size:22px;overflow-wrap:anywhere}
+.or button{background:none;width:48px;min-height:48px;padding:0}
+.or button svg{width:24px;height:24px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#dice{grid-column:1/-1}
 .scroll{overflow-x:auto;padding:0 8px 20px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:2px;text-align:center}
@@ -134,6 +139,11 @@ tbody .br th{text-align:start;width:auto;padding:8px;color:var(--ink)}.br td{fon
 <div id="val" class="num"></div><p id="sum"></p>
 <div id="keys"></div>
 <div class="act"><button id="one">Save</button><button id="next" class="go">Save, next player</button></div>
+</dialog>
+<dialog id="order" aria-label="Player order">
+<div class="top"><span class="nm">Player order</span><button id="oc">Done</button></div>
+<div id="ol"></div>
+<div class="act"><button id="dice" class="go">Pick a random starter</button></div>
 </dialog>
 <dialog id="rounds" aria-label="Rounds">
 <div class="top"><span class="nm">Rounds</span><button id="rc">Close</button></div>
@@ -282,7 +292,17 @@ $('bands').onclick=e=>{const b=e.target.closest('.b');if(b)openPad(+b.dataset.p)
 $('undo').onclick=()=>{const g=games[cur];g.players=JSON.parse(undo.pop());note='';save(g);drawGame()};
 $('brk').onclick=$('log').onclick=()=>$('rounds').showModal();$('rc').onclick=()=>$('rounds').close();
 $('tb').onclick=e=>{const b=e.target.closest('button');if(b){$('rounds').close();openPad(+b.dataset.p,+b.dataset.r)}};
-$('dice').onclick=()=>{const p=games[cur].players;note=p[Math.floor(Math.random()*p.length)].n+' goes first';drawGame()};
+const drawOrder=()=>{const p=games[cur].players,arrow=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  $('ol').innerHTML=p.map((x,i)=>`<div class="or" style="${col(x.c)}">${M}<span class="nm">${esc(x.n)}</span><button data-i="${i}" data-m="-1" aria-label="Move ${esc(x.n)} up"${i?'':' disabled'}>${arrow('M5 15l7-7 7 7')}</button><button data-i="${i}" data-m="1" aria-label="Move ${esc(x.n)} down"${i<p.length-1?'':' disabled'}>${arrow('M5 9l7 7 7-7')}</button></div>`).join('')};
+$('ord').onclick=()=>{drawOrder();$('order').showModal()};$('oc').onclick=()=>$('order').close();
+$('ol').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  const g=games[cur],i=+b.dataset.i,m=+b.dataset.m,j=i+m;snap();note='';
+  [g.players[i],g.players[j]]=[g.players[j],g.players[i]];save(g);drawGame();drawOrder();
+  const f=d=>$('ol').querySelector(`[data-i="${j}"][data-m="${d}"]`);(f(m).disabled?f(-m):f(m)).focus()};
+// The starter goes to the top and everyone else keeps their seat order.
+$('dice').onclick=()=>{const g=games[cur],k=Math.floor(Math.random()*g.players.length);
+  if(k){snap();g.players=[...g.players.slice(k),...g.players.slice(0,k)];save(g)}
+  note=g.players[0].n+' goes first';drawGame();$('order').close()};
 $('fre').onclick=$('again').onclick=()=>{const g=games[cur];if(played(g)&&!g.done){g.done=true;save(g)}begin({kind:g.kind,name:g.name,low:g.low,target:g.target,players:g.players.map(p=>mk(p,g.kind))})};
 $('keys').onclick=e=>{const k=e.target.dataset.k;if(k)key(k)};
 $('one').onclick=()=>commit(false);$('next').onclick=()=>commit(true);
