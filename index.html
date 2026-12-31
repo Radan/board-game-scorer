@@ -57,11 +57,11 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 .g b{display:block;overflow-wrap:anywhere}.g span{color:var(--dim);font-size:14px}
 </style>
 <main id="home">
-<div class="seg" id="tabs"><button data-t="pad">Score pad</button><button data-t="agricola">Agricola</button></div>
+<div class="seg" id="tabs"><button data-t="pad">Score pad</button><button data-t="agricola">Agricola</button><button data-t="yahtzee">Yahtzee</button></div>
 <h1>Who's playing?</h1>
 <div id="ps"></div>
 <button id="add">Add player</button>
-<p id="agh">Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.</p>
+<p id="agh"></p>
 <div class="set">
 <div><span class="lb">Winner has the</span><div class="seg"><button id="hi">Highest score</button><button id="lo">Lowest score</button></div></div>
 <div><label class="lb" for="tg">Target score (optional)</label><input id="tg" inputmode="numeric" maxlength="6" placeholder="No target"></div>
@@ -94,6 +94,13 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 #who span{display:block;overflow-wrap:anywhere;font-size:14px}
 #who .num{font-size:34px}
 #farm{flex:1;overflow-y:auto;padding:0 16px 12px;width:100%;max-width:640px;margin:auto}
+#yz{flex:1;overflow-y:auto;width:100%;max-width:640px;margin:auto;padding:10px 12px 0;display:grid;grid-template:repeat(8,minmax(50px,76px))/repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:6px;align-content:start}
+.y{display:flex;align-items:center;gap:6px;border-radius:12px;padding:4px 12px;background:var(--soft);text-align:start;min-height:0}
+.y span{flex:1;font-weight:700;line-height:1.15}.y small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+.y .num{font-size:26px}
+.y.f{background:var(--c);color:var(--f)}.y.f small{color:inherit}
+div.y{background:none;padding-inline:12px}
+.y:disabled{opacity:1}
 .fr{display:grid;grid-template-columns:minmax(0,1fr) 44px 34px 44px 44px;align-items:center;border-bottom:1px solid var(--soft);padding:7px 0}
 .fr b{display:block;line-height:1.2}.fr small{font-size:13px;color:var(--dim);line-height:1.2;display:block}
 .fr button{padding:0;font-size:22px}
@@ -108,6 +115,7 @@ button:disabled{opacity:.4}
 <div id="bands"></div>
 <div id="who"></div>
 <div id="farm"></div>
+<div id="yz"></div>
 <footer id="ff"><button id="brk">Breakdown</button><button id="fre">Rematch</button><button id="fnx">Next player</button></footer>
 <footer id="pf"><button id="undo">Undo</button><button id="log">Rounds</button><button id="ord">Order</button><button id="again">Rematch</button></footer>
 </main>
@@ -123,6 +131,10 @@ dialog::backdrop{background:#0009}
 #keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 16px}
 #keys button{font:28px "Lilita One","Arial Black",sans-serif;min-height:56px}
 .act{display:grid;grid-template-columns:1fr 2fr;gap:8px;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+#yh{margin:12px 16px 10px;color:var(--dim)}
+#yo{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:8px;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))}
+#yo button{font:20px "Lilita One","Arial Black",sans-serif;min-height:54px;padding:4px}
+#yo .w{grid-column:1/-1;font:700 16px "Nunito Sans",system-ui,sans-serif}
 .or{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px;background:var(--c);color:var(--f)}
 .or .nm{flex:1;font-size:22px;overflow-wrap:anywhere}
 .or button{background:none;width:48px;min-height:48px;padding:0}
@@ -142,6 +154,9 @@ tbody .br th{text-align:start;width:auto;padding:8px;color:var(--ink)}.br td{fon
 <div id="val" class="num"></div><p id="sum"></p>
 <div id="keys"></div>
 <div class="act"><button id="one">Save</button><button id="next" class="go">Save, next player</button></div>
+</dialog>
+<dialog id="yd" aria-label="Enter score">
+<div class="top" id="yt"></div><p id="yh"></p><div id="yo"></div>
 </dialog>
 <dialog id="order" aria-label="Player order">
 <div class="top"><span class="nm">Player order</span><button id="oc">Done</button></div>
@@ -184,12 +199,28 @@ const A=[
 for(const c of A)if(c.at)c.f=step(c.at);
 const farm=()=>Object.fromEntries([['house',0],...A.map(c=>[c.k,c.d||0])]);
 const pts=(c,a)=>c.f(a[c.k],a)||0,sg=n=>String(n).replace('-','−');
-const tot=p=>p.a?A.reduce((t,c)=>t+pts(c,p.a),0):p.s.reduce((a,b)=>a+b,0);
+// Yahtzee: p.y[k] is the score in a box, absent while the box is open.
+const sum=[0,...Array.from({length:26},(_,i)=>i+5)];
+const Y=[
+  ...['Ones','Twos','Threes','Fours','Fives','Sixes'].map((n,i)=>({k:'u'+(i+1),n,h:`Add up the ${n.toLowerCase()} only`,o:[0,1,2,3,4,5].map(x=>x*(i+1)),up:true})),
+  {k:'k3',n:'3 of a kind',h:'Total of all five dice, or 0',o:sum},
+  {k:'k4',n:'4 of a kind',h:'Total of all five dice, or 0',o:sum},
+  {k:'fh',n:'Full house',h:'Three of one number and two of another',o:[0,25]},
+  {k:'ss',n:'Small straight',h:'Four in a row',o:[0,30]},
+  {k:'ls',n:'Large straight',h:'Five in a row',o:[0,40]},
+  {k:'yz',n:'Yahtzee',h:'Five of a kind',o:[0,50]},
+  {k:'ch',n:'Chance',h:'Total of all five dice',o:sum.slice(1)}];
+const YB={k:'yb',n:'Yahtzee bonus',h:'100 for each extra Yahtzee, on top of the box you fill',o:[0,1,2,3,4,5,6,7,8,9,10,11,12].map(x=>x*100)};
+const upper=y=>Y.reduce((t,c)=>t+(c.up?y[c.k]||0:0),0),upB=y=>upper(y)>=63?35:0,yzB=y=>y.yz===50?y.yb||0:0;
+const ytot=y=>Y.reduce((t,c)=>t+(y[c.k]||0),0)+upB(y)+yzB(y);
+const filled=p=>Y.filter(c=>p.y[c.k]!=null).length;
+const turn=g=>{const f=g.players.map(filled);return f.indexOf(Math.min(...f))};
+const tot=p=>p.y?ytot(p.y):p.a?A.reduce((t,c)=>t+pts(c,p.a),0):p.s.reduce((a,b)=>a+b,0);
 const list=()=>Object.values(games).filter(g=>!g.del).sort((a,b)=>b.at-a.at);
 const best=g=>{const t=g.players.map(tot),b=g.low?Math.min(...t):Math.max(...t);let w=g.players.filter((p,i)=>t[i]===b);
   if(g.kind==='agricola'){const m=Math.max(...w.map(p=>p.a.res));w=w.filter(p=>p.a.res===m)}return w};
-const played=g=>g.players.some(p=>p.a?JSON.stringify(p.a)!==JSON.stringify(farm()):p.s.length);
-const mk=(p,kind)=>({n:p.n,c:p.c,s:[],...(kind==='agricola'?{a:farm()}:{})});
+const played=g=>g.players.some(p=>p.y?filled(p):p.a?JSON.stringify(p.a)!==JSON.stringify(farm()):p.s.length);
+const mk=(p,kind)=>({n:p.n,c:p.c,s:[],...(kind==='agricola'?{a:farm()}:kind==='yahtzee'?{y:{}}:{})});
 const names=a=>a.map(p=>p.n).join(' and ');
 
 // Games are saved in this browser, on this phone.
@@ -205,24 +236,49 @@ async function awake(){
   }catch{}}
 document.addEventListener('visibilitychange',awake);
 
-function fresh(){const l=list()[0],o=list().find(g=>g.kind!=='agricola');return{kind:l?.kind||'pad',ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:!!o?.low,tg:o?.target||'',gn:o?.name||''}}
+// Games with their own score sheet. Everything else uses the plain score pad.
+const SP={agricola:{n:'Agricola',go:'Score the farms',h:'Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.'},
+  yahtzee:{n:'Yahtzee',go:'Start scoring',h:'A score card for each player. Fill one box a turn, and bonuses and totals are added for you.'}};
+function fresh(){const l=list()[0],o=list().find(g=>!SP[g.kind]);return{kind:l?.kind||'pad',ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:!!o?.low,tg:o?.target||'',gn:o?.name||''}}
 function drawSet(){
-  const ag=set.kind==='agricola';document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===set.kind));
-  document.querySelector('.set').hidden=ag;$('agh').hidden=!ag;$('start').textContent=ag?'Score the farms':'Start scoring';
+  const ag=SP[set.kind];document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===set.kind));
+  document.querySelector('.set').hidden=ag;$('agh').hidden=!ag;$('agh').textContent=ag?.h||'';$('start').textContent=ag?.go||'Start scoring';
   $('ps').innerHTML=set.ps.map((p,i)=>`<div class="pr" style="${col(p.c)}">${M}<input id="n${i}" data-i="${i}" maxlength="16" autocomplete="off" placeholder="Player ${i+1}" aria-label="Player ${i+1} name" value="${esc(p.n)}">${set.ps.length>1?`<button data-x="${i}" aria-label="Remove player ${i+1}">×</button>`:''}</div>`).join('');
   $('add').hidden=set.ps.length>=8;$('hi').setAttribute('aria-pressed',!set.low);$('lo').setAttribute('aria-pressed',set.low);
   $('tg').value=set.tg;$('gn').value=set.gn}
 function drawPast(){
   const l=list().slice(0,60);
-  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(g.kind==='agricola'?'Agricola: '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?CR+esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
+  $('past').innerHTML=l.length?'<h2>Your games</h2>'+l.map(g=>`<div class="g"><button class="o" data-g="${esc(g.id)}"><b>${esc(SP[g.kind]?SP[g.kind].n+': '+g.players.map(p=>p.n).join(', '):g.name||g.players.map(p=>p.n).join(', '))}</b><span>${g.done?CR+esc(names(best(g)))+(best(g).length>1?' tied on ':' won with ')+tot(best(g)[0]):'In progress'}, ${new Date(g.made).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span></button><button data-d="${esc(g.id)}">Delete</button></div>`).join(''):''}
 let who=0,built='';
+function drawWho(g,b){$('who').innerHTML=g.players.map((x,i)=>`<button data-w="${i}" aria-pressed="${i===who}" style="${col(x.c)}"><span>${g.done&&b.includes(x)?CR:''}${esc(x.n)}</span><span class="num">${sg(tot(x))}</span></button>`).join('');}
+function drawYz(){
+  const g=games[cur];who=Math.min(who,g.players.length-1);
+  const b=best(g),p=g.players[who],y=p.y,full=g.players.every(x=>filled(x)===Y.length),u=upper(y);
+  const lead=b.length>1?`${names(b)} tie on ${tot(b[0])}`:`${b[0].n} ${g.done?'wins':'leads'} with ${tot(b[0])}`;
+  $('gt').textContent='Yahtzee';$('fin').textContent=g.done?'Reopen':'Finish';$('undo').disabled=!undo.length;
+  const m=g.done?lead:note||(full?`All boxes filled. ${lead}`:`${p.n}, ${Y.length-filled(p)} box${Y.length-filled(p)===1?'':'es'} left`);
+  $('msg').hidden=false;$('msg').innerHTML=`<span>${esc(m)}</span>${full&&!g.done?'<button id="end">End game</button>':''}`;
+  drawWho(g,b);$('yz').style.cssText=col(p.c);
+  const box=(c,v,h='')=>`<button class="y${v!=null?' f':''}" data-y="${c.k}"${c===YB&&y.yz!==50?' disabled':''}><span>${c.n}${h?`<small>${h}</small>`:''}</span><span class="num" style="flex:none">${v??''}</span></button>`;
+  const fix=(n,h,v)=>`<div class="y"><span>${n}<small>${h}</small></span><span class="num" style="flex:none">${v}</span></div>`;
+  $('yz').innerHTML=Y.filter(c=>c.up).map(c=>box(c,y[c.k])).join('')+fix('Upper total',u>=63?'63 reached':`${63-u} to the bonus`,u)+fix('Upper bonus','35 at 63 or more',upB(y))
+    +Y.filter(c=>!c.up).map(c=>box(c,y[c.k])).join('')+box(YB,yzB(y)||null,y.yz===50?'100 each':'After a 50');
+  const row=(n,f,k='')=>`<tr class="br ${k}"><th>${n}</th>${g.players.map(x=>`<td>${f(x.y)??''}</td>`).join('')}</tr>`;
+  $('tb').innerHTML=`<table><thead><tr><th style="--c:none;--f:inherit"></th>${g.players.map(x=>`<th style="${col(x.c)}">${esc(x.n)}</th>`).join('')}</tr></thead><tbody>${Y.filter(c=>c.up).map(c=>row(c.n,y=>y[c.k])).join('')}${row('Upper bonus',upB)}${Y.filter(c=>!c.up).map(c=>row(c.n,y=>y[c.k])).join('')}${row(YB.n,yzB)}${row('Total',ytot,'sum')}</tbody></table>`;
+  $('logh').textContent='Every box, side by side.'}
+let ybox=null;
+function openBox(k){const p=games[cur].players[who],v=p.y[k];ybox=k===YB.k?YB:Y.find(c=>c.k===k);
+  $('yt').style.cssText=col(p.c);$('yt').innerHTML=M+`<span class="nm">${esc(p.n)}, ${ybox.n}</span><button data-close>Cancel</button>`;
+  $('yh').textContent=ybox.h+'.';
+  $('yo').innerHTML=ybox.o.map(n=>`<button data-v="${n}"${n===v?' class="go"':''}>${n}</button>`).join('')+(v!=null&&ybox!==YB?'<button class="w" data-v="">Clear this box</button>':'');
+  $('yd').showModal()}
 function drawFarm(){
   const g=games[cur];who=Math.min(who,g.players.length-1);
   const b=best(g),p=g.players[who],a=p.a,top=tot(b[0]),shared=g.players.filter(x=>tot(x)===top).length>1;
   $('gt').textContent='Agricola';$('fin').textContent=g.done?'Reopen':'Finish';
   $('msg').hidden=!g.done;
   $('msg').innerHTML=`<span>${esc(b.length>1?`${names(b)} share the win on ${top}`:`${b[0].n} wins with ${top}${shared?', on building resources left':''}`)}</span>`;
-  $('who').innerHTML=g.players.map((x,i)=>`<button data-w="${i}" aria-pressed="${i===who}" style="${col(x.c)}"><span>${g.done&&b.includes(x)?CR:''}${esc(x.n)}</span><span class="num">${sg(tot(x))}</span></button>`).join('');
+  drawWho(g,b);
   if(built!==cur+who){built=cur+who;
     $('farm').innerHTML=A.map(c=>`<div class="fr" data-f="${c.k}"><div><b>${c.n}</b><small></small></div><button data-s="-1" aria-label="Fewer: ${c.n}">−</button><output></output><button data-s="1" aria-label="More: ${c.n}">+</button><span class="num"></span>${c.k==='rooms'?`<div class="seg">${['Wood','Clay','Stone'].map((n,i)=>`<button data-h="${i}">${n}</button>`).join('')}</div>`:''}</div>`).join('');
     $('farm').scrollTop=0}
@@ -235,9 +291,9 @@ function drawFarm(){
   $('logh').textContent='Points in each category.'}
 function drawGame(){
   const g=games[cur];if(!g)return;
-  const ag=g.kind==='agricola';for(const i of ['who','farm','ff'])$(i).hidden=!ag;for(const i of ['bands','pf'])$(i).hidden=ag;
-  document.querySelector('#rounds .nm').textContent=ag?'Breakdown':'Rounds';
-  if(ag)return drawFarm();
+  const ag=g.kind==='agricola',yz=g.kind==='yahtzee';for(const i of ['farm','ff'])$(i).hidden=!ag;$('pf').hidden=ag;$('bands').hidden=ag||yz;$('who').hidden=!ag&&!yz;$('yz').hidden=!yz;
+  document.querySelector('#rounds .nm').textContent=ag?'Breakdown':yz?'All cards':'Rounds';$('log').textContent=yz?'All cards':'Rounds';
+  if(ag)return drawFarm();if(yz)return drawYz();
   const b=best(g),on=played(g),t=g.players.map(tot);
   $('gt').textContent=(g.name||'Scores')+(g.target?', to '+g.target:'');$('fin').textContent=g.done?'Reopen':'Finish';
   $('bands').innerHTML=g.players.map((p,i)=>{
@@ -267,7 +323,8 @@ function commit(next){
   snap();if(pad.r!=null)p.s[pad.r]=v;else p.s.push(v);
   save(g);drawGame();
   if(next)openPad((pad.i+1)%g.players.length);else{$('pad').close()}}
-function show(){$('home').hidden=!!cur;$('game').hidden=!cur;if(cur)drawGame();else{drawSet();drawPast()}awake()}
+const toTurn=()=>{const g=games[cur];if(g?.kind==='yahtzee')who=turn(g)};
+function show(){toTurn();$('home').hidden=!!cur;$('game').hidden=!cur;if(cur)drawGame();else{drawSet();drawPast()}awake()}
 function begin(o){const now=Date.now(),g={id:'g'+now.toString(36)+Math.random().toString(36).slice(2,6),made:now,kind:o.kind||'pad',name:o.name,low:o.low,target:o.target,done:false,players:o.players};save(g);cur=g.id;who=0;undo=[];note='';show()}
 
 $('keys').innerHTML=['1','2','3','4','5','6','7','8','9','±','0','⌫'].map(k=>`<button data-k="${k}"${k==='±'?' aria-label="Plus or minus"':k==='⌫'?' aria-label="Delete digit"':''}>${k==='±'?'+/−':k}</button>`).join('');
@@ -275,15 +332,21 @@ $('ps').oninput=e=>set.ps[e.target.dataset.i].n=e.target.value;
 $('ps').onclick=e=>{const x=e.target.dataset.x;if(x!=null){set.ps.splice(x,1);drawSet()}};
 $('add').onclick=()=>{const c=C.findIndex((_,i)=>!set.ps.some(p=>p.c===i));set.ps.push({n:'',c});drawSet();$('n'+(set.ps.length-1)).focus()};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){set.kind=t;drawSet()}};
-$('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.w;drawFarm()}};
+$('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.w;note='';drawGame()}};
 $('fnx').onclick=()=>{who=(who+1)%games[cur].players.length;drawFarm();$('who').children[who].scrollIntoView({inline:'center',block:'nearest'})};
 $('farm').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   const g=games[cur],a=g.players[who].a,k=b.closest('.fr').dataset.f,c=A.find(x=>x.k===k);
   if(b.dataset.h)a.house=+b.dataset.h;else a[k]=Math.min(c.max??99,Math.max(c.min??0,a[k]+ +b.dataset.s));
   save(g);drawFarm()};
+$('yz').onclick=e=>{const b=e.target.closest('[data-y]');if(b)openBox(b.dataset.y)};
+$('yt').onclick=e=>{if(e.target.dataset.close!=null)$('yd').close()};
+$('yo').onclick=e=>{const v=e.target.dataset.v;if(v==null)return;
+  const g=games[cur],y=g.players[who].y,k=ybox.k,open=y[k]==null&&ybox!==YB;snap();note='';
+  if(v==='')delete y[k];else y[k]=+v;
+  save(g);$('yd').close();if(open)toTurn();drawGame();$('who').children[who].scrollIntoView({inline:'center',block:'nearest'})};
 $('hi').onclick=()=>{set.low=false;drawSet()};$('lo').onclick=()=>{set.low=true;drawSet()};
 $('tg').oninput=e=>{e.target.value=set.tg=e.target.value.replace(/\D/g,'')};$('gn').oninput=e=>set.gn=e.target.value;
-$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});const ag=set.kind==='agricola';begin({kind:set.kind,name:ag?'Agricola':set.gn.trim(),low:!ag&&set.low,target:ag?0:+set.tg||0,players:set.ps.map((p,i)=>mk({n:p.n.trim()||'Player '+(i+1),c:p.c},set.kind))})};
+$('start').onclick=()=>{navigator.storage?.persist?.().catch(()=>{});const ag=SP[set.kind];begin({kind:set.kind,name:ag?ag.n:set.gn.trim(),low:!ag&&set.low,target:ag?0:+set.tg||0,players:set.ps.map((p,i)=>mk({n:p.n.trim()||'Player '+(i+1),c:p.c},set.kind))})};
 let arm=null;
 $('past').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.g){cur=b.dataset.g;who=0;undo=[];note='';show()}
@@ -293,7 +356,7 @@ $('back').onclick=()=>{cur=null;set=fresh();show()};
 const finish=()=>{const g=games[cur];g.done=!g.done;note='';save(g);drawGame()};
 $('fin').onclick=finish;$('msg').onclick=e=>{if(e.target.id==='end')finish()};
 $('bands').onclick=e=>{const b=e.target.closest('.b');if(b)openPad(+b.dataset.p)};
-$('undo').onclick=()=>{const g=games[cur];g.players=JSON.parse(undo.pop());note='';save(g);drawGame()};
+$('undo').onclick=()=>{const g=games[cur];const was=g.players;g.players=JSON.parse(undo.pop());note='';if(g.kind==='yahtzee'){const i=g.players.findIndex(p=>JSON.stringify(p.y)!==JSON.stringify(was.find(q=>q.c===p.c).y));if(i<0)toTurn();else who=i}save(g);drawGame()};
 $('brk').onclick=$('log').onclick=()=>$('rounds').showModal();$('rc').onclick=()=>$('rounds').close();
 $('tb').onclick=e=>{const b=e.target.closest('button');if(b){$('rounds').close();openPad(+b.dataset.p,+b.dataset.r)}};
 const drawOrder=()=>{const p=games[cur].players,arrow=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -301,12 +364,12 @@ const drawOrder=()=>{const p=games[cur].players,arrow=d=>`<svg viewBox="0 0 24 2
 $('ord').onclick=()=>{drawOrder();$('order').showModal()};$('oc').onclick=()=>$('order').close();
 $('ol').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   const g=games[cur],i=+b.dataset.i,m=+b.dataset.m,j=i+m;snap();note='';
-  [g.players[i],g.players[j]]=[g.players[j],g.players[i]];save(g);drawGame();drawOrder();
+  [g.players[i],g.players[j]]=[g.players[j],g.players[i]];toTurn();save(g);drawGame();drawOrder();
   const f=d=>$('ol').querySelector(`[data-i="${j}"][data-m="${d}"]`);(f(m).disabled?f(-m):f(m)).focus()};
 // The starter goes to the top and everyone else keeps their seat order.
 $('dice').onclick=()=>{const g=games[cur],k=Math.floor(Math.random()*g.players.length);
   if(k){snap();g.players=[...g.players.slice(k),...g.players.slice(0,k)];save(g)}
-  note=g.players[0].n+' goes first';drawGame();$('order').close()};
+  note=g.players[0].n+' goes first';toTurn();drawGame();$('order').close()};
 $('fre').onclick=$('again').onclick=()=>{const g=games[cur];if(played(g)&&!g.done){g.done=true;save(g)}begin({kind:g.kind,name:g.name,low:g.low,target:g.target,players:g.players.map(p=>mk(p,g.kind))})};
 $('keys').onclick=e=>{const k=e.target.dataset.k;if(k)key(k)};
 $('one').onclick=()=>commit(false);$('next').onclick=()=>commit(true);
