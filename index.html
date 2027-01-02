@@ -35,6 +35,7 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 #home h1{font-size:36px;margin-bottom:16px}
 #tabs{display:inline-flex;padding:2px;margin-bottom:12px}
 #tabs button{flex:none;min-height:36px;padding:4px 12px;font-size:14px}
+@media (max-width:360px){#tabs button{padding-inline:8px;font-size:13px}}
 #agh{color:var(--dim)}
 #ps{margin-inline:0;display:grid}
 .pr{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:var(--c);color:var(--f)}
@@ -57,7 +58,7 @@ button.go{background:var(--go);color:var(--goink);min-height:54px;font-size:18px
 .g b{display:block;overflow-wrap:anywhere}.g span{color:var(--dim);font-size:14px}
 </style>
 <main id="home">
-<div class="seg" id="tabs"><button data-t="pad">Score pad</button><button data-t="agricola">Agricola</button><button data-t="yahtzee">Yahtzee</button></div>
+<div class="seg" id="tabs"><button data-t="pad">Score pad</button><button data-t="agricola">Agricola</button><button data-t="yahtzee">Yahtzee</button><button data-t="harmonies">Harmonies</button></div>
 <h1>Who's playing?</h1>
 <div id="ps"></div>
 <button id="add">Add player</button>
@@ -107,6 +108,9 @@ div.y{background:none;padding-inline:12px}
 .fr output{text-align:center;font-weight:800;font-size:18px}
 .fr .num{font-size:24px;text-align:right}
 .fr .seg{grid-column:1/-1;margin-top:8px}.fr .seg button{font-size:15px;min-height:40px}
+.fr .ty{grid-column:2/5;font-size:16px;padding:4px}
+.cds{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cds:empty{display:none}
+.cds button{min-width:48px;padding:4px 10px;font-size:18px;background:var(--c);color:var(--f)}
 button:disabled{opacity:.4}
 </style>
 <main id="game" hidden>
@@ -197,8 +201,21 @@ const A=[
   {k:'beg',n:'Begging cards',h:'−3 each',f:n=>-3*n},
   {k:'res',n:'Building resources left',h:'Tie-breaker only',f:()=>0,tie:true}];
 for(const c of A)if(c.at)c.f=step(c.at);
+// Harmonies: p.h holds the counts and p.s the points from each animal card.
+const river=n=>n>6?15+4*(n-6):[0,0,2,5,8,11,15][n];
+const H=[
+  ...[['t','Trees',['Green on its own','Green on 1 brown','Green on 2 browns']],['m','Mountains',['1 grey','2 greys','3 greys']]].flatMap(([k,g,d])=>d.map((t,i)=>({k:k+(i+1),g,n:`${g}, ${i+1} high`,h:`${t}: ${[1,3,7][i]} each`+(k==='m'?', if touching another mountain':''),f:n=>n*[1,3,7][i]}))),
+  {k:'field',n:'Fields',h:'5 for each group of 2 or more yellow',f:n=>5*n},
+  {k:'build',n:'Buildings',h:'5 each, if 3 or more colours surround it',f:n=>5*n},
+  {k:'water',n:'Water',f:(n,a)=>a.side?5*n:river(n)},
+  {k:'cards',n:'Animal cards',h:'Highest uncovered number on each card',f:(n,a,p)=>p.s.reduce((x,y)=>x+y,0),ty:true},
+  {k:'spirit',n:'Nature’s Spirit',h:'Optional card, leave at 0 if not used',f:n=>n,ty:true},
+  {k:'cubes',n:'Animal cubes placed',h:'Tie-breaker only',f:()=>0,ty:true,tie:true}];
+const harm=side=>({side:side||0,river:0,isl:1,...Object.fromEntries(H.filter(c=>c.k!=='water'&&c.k!=='cards').map(c=>[c.k,0]))});
+const fk=(c,a)=>c.k==='water'?(a.side?'isl':'river'):c.k;
+const rows=p=>p.h?H:A,sheet=p=>p.h||p.a;
 const farm=()=>Object.fromEntries([['house',0],...A.map(c=>[c.k,c.d||0])]);
-const pts=(c,a)=>c.f(a[c.k],a)||0,sg=n=>String(n).replace('-','−');
+const pts=(c,p)=>{const a=sheet(p);return c.f(a[fk(c,a)],a,p)||0},sg=n=>String(n).replace('-','−');
 // Yahtzee: p.y[k] is the score in a box, absent while the box is open.
 const sum=[0,...Array.from({length:26},(_,i)=>i+5)];
 const Y=[
@@ -215,12 +232,12 @@ const upper=y=>Y.reduce((t,c)=>t+(c.up?y[c.k]||0:0),0),upB=y=>upper(y)>=63?35:0,
 const ytot=y=>Y.reduce((t,c)=>t+(y[c.k]||0),0)+upB(y)+yzB(y);
 const filled=p=>Y.filter(c=>p.y[c.k]!=null).length;
 const turn=g=>{const f=g.players.map(filled);return f.indexOf(Math.min(...f))};
-const tot=p=>p.y?ytot(p.y):p.a?A.reduce((t,c)=>t+pts(c,p.a),0):p.s.reduce((a,b)=>a+b,0);
+const tot=p=>p.y?ytot(p.y):sheet(p)?rows(p).reduce((t,c)=>t+pts(c,p),0):p.s.reduce((a,b)=>a+b,0);
 const list=()=>Object.values(games).filter(g=>!g.del).sort((a,b)=>b.at-a.at);
 const best=g=>{const t=g.players.map(tot),b=g.low?Math.min(...t):Math.max(...t);let w=g.players.filter((p,i)=>t[i]===b);
-  if(g.kind==='agricola'){const m=Math.max(...w.map(p=>p.a.res));w=w.filter(p=>p.a.res===m)}return w};
-const played=g=>g.players.some(p=>p.y?filled(p):p.a?JSON.stringify(p.a)!==JSON.stringify(farm()):p.s.length);
-const mk=(p,kind)=>({n:p.n,c:p.c,s:[],...(kind==='agricola'?{a:farm()}:kind==='yahtzee'?{y:{}}:{})});
+  const k=SP[g.kind]?.tie;if(k){const m=Math.max(...w.map(p=>sheet(p)[k]));w=w.filter(p=>sheet(p)[k]===m)}return w};
+const played=g=>g.players.some(p=>p.y?filled(p):p.a?JSON.stringify(p.a)!==JSON.stringify(farm()):p.s.length||p.h&&JSON.stringify(p.h)!==JSON.stringify(harm(p.h.side)));
+const mk=(p,kind)=>({n:p.n,c:p.c,s:[],...(kind==='agricola'?{a:farm()}:kind==='yahtzee'?{y:{}}:kind==='harmonies'?{h:harm(p.h?.side)}:{})});
 const names=a=>a.map(p=>p.n).join(' and ');
 
 // Games are saved in this browser, on this phone.
@@ -237,8 +254,9 @@ async function awake(){
 document.addEventListener('visibilitychange',awake);
 
 // Games with their own score sheet. Everything else uses the plain score pad.
-const SP={agricola:{n:'Agricola',go:'Score the farms',h:'Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.'},
-  yahtzee:{n:'Yahtzee',go:'Start scoring',h:'A score card for each player. Fill one box a turn, and bonuses and totals are added for you.'}};
+const SP={agricola:{n:'Agricola',tie:'res',by:'building resources left',go:'Score the farms',h:'Count up each farm at the end of the game and the points are worked out for you, using the standard scoring table.'},
+  yahtzee:{n:'Yahtzee',go:'Start scoring',h:'A score card for each player. Fill one box a turn, and bonuses and totals are added for you.'},
+  harmonies:{n:'Harmonies',tie:'cubes',by:'animal cubes placed',go:'Score the landscapes',h:'Count up each landscape and its animal cards at the end of the game and the points are worked out for you. Works with both sides of the board.'}};
 function fresh(){const l=list()[0],o=list().find(g=>!SP[g.kind]);return{kind:l?.kind||'pad',ps:l?l.players.map(p=>({n:p.n,c:p.c})):[{n:'',c:0},{n:'',c:1}],low:!!o?.low,tg:o?.target||'',gn:o?.name||''}}
 function drawSet(){
   const ag=SP[set.kind];document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===set.kind));
@@ -274,24 +292,27 @@ function openBox(k){const p=games[cur].players[who],v=p.y[k];ybox=k===YB.k?YB:Y.
   $('yd').showModal()}
 function drawFarm(){
   const g=games[cur];who=Math.min(who,g.players.length-1);
-  const b=best(g),p=g.players[who],a=p.a,top=tot(b[0]),shared=g.players.filter(x=>tot(x)===top).length>1;
-  $('gt').textContent='Agricola';$('fin').textContent=g.done?'Reopen':'Finish';
+  const b=best(g),p=g.players[who],a=sheet(p),R=rows(p),top=tot(b[0]),shared=g.players.filter(x=>tot(x)===top).length>1;
+  $('gt').textContent=SP[g.kind].n;$('fin').textContent=g.done?'Reopen':'Finish';
   $('msg').hidden=!g.done;
-  $('msg').innerHTML=`<span>${esc(b.length>1?`${names(b)} share the win on ${top}`:`${b[0].n} wins with ${top}${shared?', on building resources left':''}`)}</span>`;
-  drawWho(g,b);
+  $('msg').innerHTML=`<span>${esc(b.length>1?`${names(b)} share the win on ${top}`:`${b[0].n} wins with ${top}${shared?`, on ${SP[g.kind].by}`:''}`)}</span>`;
+  drawWho(g,b);$('farm').style.cssText=col(p.c);
   if(built!==cur+who){built=cur+who;
-    $('farm').innerHTML=A.map(c=>`<div class="fr" data-f="${c.k}"><div><b>${c.n}</b><small></small></div><button data-s="-1" aria-label="Fewer: ${c.n}">−</button><output></output><button data-s="1" aria-label="More: ${c.n}">+</button><span class="num"></span>${c.k==='rooms'?`<div class="seg">${['Wood','Clay','Stone'].map((n,i)=>`<button data-h="${i}">${n}</button>`).join('')}</div>`:''}</div>`).join('');
+    $('farm').innerHTML=R.map(c=>`<div class="fr" data-f="${c.k}"><div><b>${c.n}</b><small></small></div>${c.ty?`<button class="ty" data-ty="${c.k}"></button>`:`<button data-s="-1" aria-label="Fewer: ${c.n}">−</button><output></output><button data-s="1" aria-label="More: ${c.n}">+</button>`}<span class="num"></span>${c.k==='rooms'?`<div class="seg">${['Wood','Clay','Stone'].map((n,i)=>`<button data-h="${i}">${n}</button>`).join('')}</div>`:c.k==='water'?`<div class="seg">${['Side A, river','Side B, islands'].map((n,i)=>`<button data-side="${i}">${n}</button>`).join('')}</div>`:c.k==='cards'?'<div class="cds"></div>':''}</div>`).join('');
     $('farm').scrollTop=0}
-  A.forEach((c,i)=>{const e=$('farm').children[i],n=a[c.k],nx=c.at?.find(x=>x>n);
-    e.querySelector('small').textContent=c.at?(nx?`Next point at ${nx}`:'Full points'):c.k==='rooms'?['No points for wood','1 each for clay','2 each for stone'][a.house]:c.h;
-    e.querySelector('output').textContent=sg(n);e.querySelector('.num').textContent=c.tie?'':sg(pts(c,a));
-    e.querySelector('[data-s="-1"]').disabled=n<=(c.min??0);e.querySelector('[data-s="1"]').disabled=n>=(c.max??99);
+  R.forEach((c,i)=>{const e=$('farm').children[i],n=a[fk(c,a)],nx=c.at?.find(x=>x>n);
+    e.querySelector('small').textContent=c.at?(nx?`Next point at ${nx}`:'Full points'):c.k==='rooms'?['No points for wood','1 each for clay','2 each for stone'][a.house]:c.k==='water'?(a.side?'5 for each island':'Blue tokens in the longest river, by its shortest path'):c.h;
+    e.querySelector('.num').textContent=c.tie?'':sg(pts(c,p));
+    if(c.ty){const t=e.querySelector('.ty');t.textContent=c.k==='cards'?'Add card':n||'Enter';t.setAttribute('aria-label',c.k==='cards'?'Add an animal card':`${c.n}: ${n}`);
+      if(c.k==='cards')e.querySelector('.cds').innerHTML=p.s.map((v,j)=>`<button data-cd="${j}" aria-label="Change card ${j+1}, ${v} points">${v}</button>`).join('');return}
+    e.querySelector('output').textContent=sg(n);e.querySelectorAll('[data-side]').forEach(h=>h.setAttribute('aria-pressed',+h.dataset.side===a.side));
+    e.querySelector('[data-s="-1"]').disabled=n<=(fk(c,a)==='isl'?1:c.min??0);e.querySelector('[data-s="1"]').disabled=n>=(c.max??99);
     e.querySelectorAll('[data-h]').forEach(h=>h.setAttribute('aria-pressed',+h.dataset.h===a.house))});
-  $('tb').innerHTML=`<table><thead><tr><th style="--c:none;--f:inherit"></th>${g.players.map(x=>`<th style="${col(x.c)}">${esc(x.n)}</th>`).join('')}</tr></thead><tbody>${A.filter(c=>!c.tie).map(c=>`<tr class="br"><th>${c.n}</th>${g.players.map(x=>`<td>${sg(pts(c,x.a))}</td>`).join('')}</tr>`).join('')}<tr class="br sum"><th>Total</th>${g.players.map(x=>`<td>${sg(tot(x))}</td>`).join('')}</tr></tbody></table>`;
+  $('tb').innerHTML=`<table><thead><tr><th style="--c:none;--f:inherit"></th>${g.players.map(x=>`<th style="${col(x.c)}">${esc(x.n)}</th>`).join('')}</tr></thead><tbody>${[...new Set(R.filter(c=>!c.tie).map(c=>c.g||c.n))].map(n=>`<tr class="br"><th>${n}</th>${g.players.map(x=>`<td>${sg(R.reduce((t,c)=>t+((c.g||c.n)===n?pts(c,x):0),0))}</td>`).join('')}</tr>`).join('')}<tr class="br sum"><th>Total</th>${g.players.map(x=>`<td>${sg(tot(x))}</td>`).join('')}</tr></tbody></table>`;
   $('logh').textContent='Points in each category.'}
 function drawGame(){
   const g=games[cur];if(!g)return;
-  const ag=g.kind==='agricola',yz=g.kind==='yahtzee';for(const i of ['farm','ff'])$(i).hidden=!ag;$('pf').hidden=ag;$('bands').hidden=ag||yz;$('who').hidden=!ag&&!yz;$('yz').hidden=!yz;
+  const ag=g.kind==='agricola'||g.kind==='harmonies',yz=g.kind==='yahtzee';for(const i of ['farm','ff'])$(i).hidden=!ag;$('pf').hidden=ag;$('bands').hidden=ag||yz;$('who').hidden=!ag&&!yz;$('yz').hidden=!yz;
   document.querySelector('#rounds .nm').textContent=ag?'Breakdown':yz?'All cards':'Rounds';$('log').textContent=yz?'All cards':'Rounds';
   if(ag)return drawFarm();if(yz)return drawYz();
   const b=best(g),on=played(g),t=g.players.map(tot);
@@ -307,22 +328,25 @@ function drawGame(){
   $('tb').innerHTML=`<table><thead><tr><th style="--c:none;--f:inherit;min-width:0"></th>${g.players.map(p=>`<th style="${col(p.c)}">${esc(p.n)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:Math.max(0,...g.players.map(p=>p.s.length))},(_,r)=>`<tr><th>${r+1}</th>${g.players.map((p,i)=>`<td>${r<p.s.length?`<button data-r="${r}" data-p="${i}" aria-label="Edit ${esc(p.n)}, round ${r+1}">${p.s[r]}</button>`:''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   $('logh').textContent=on?'Tap a score to change it.':'No points yet.'}
 function drawPad(){
-  const g=games[cur],p=g.players[pad.i],ed=pad.r!=null,v=(pad.neg?-1:1)*(+pad.v||0),was=ed?p.s[pad.r]:0,t=tot(p);
-  $('pt').style.cssText=col(p.c);$('pt').innerHTML=M+`<span class="nm">${esc(p.n)}${ed?', round '+(pad.r+1):''}</span><button data-close>Cancel</button>`;
+  const g=games[cur],p=g.players[pad.i],ed=pad.r!=null,fd=H.find(c=>c.k===pad.r),v=(pad.neg?-1:1)*(+pad.v||0),was=padWas(p,pad.r),t=tot(p);
+  $('pt').style.cssText=col(p.c);$('pt').innerHTML=M+`<span class="nm">${esc(p.n)}${fd?', '+fd.n:p.h?', card '+((pad.r??p.s.length)+1):ed?', round '+(pad.r+1):''}</span><button data-close>Cancel</button>`;
   $('val').textContent=(pad.neg?'−':ed?'':'+')+(pad.v||'0');
-  $('sum').textContent=`Total ${t} → ${t-was+v}`;$('next').hidden=ed||g.players.length<2;$('one').className=$('next').hidden?'go':'';$('one').style.gridColumn=$('next').hidden?'1/-1':''}
-function openPad(i,r=null){const s=r!=null?games[cur].players[i].s[r]:0;pad={i,r,v:s?String(Math.abs(s)):'',neg:s<0,first:r!=null};note='';drawPad();if(!$('pad').open)$('pad').showModal()}
+  $('sum').textContent=fd?.tie?'Only used to break a tie':p.h&&ed&&!fd&&!v?'Save 0 to remove this card':`Total ${t} → ${t-was+v}`;$('next').hidden=ed||!p.h&&g.players.length<2;$('next').textContent=p.h?'Save, next card':'Save, next player';$('keys').querySelector('[data-k="±"]').style.visibility=p.h?'hidden':'';$('one').className=$('next').hidden?'go':'';$('one').style.gridColumn=$('next').hidden?'1/-1':''}
+const padWas=(p,r)=>r==null?0:typeof r==='string'?p.h[r]:p.s[r];
+function openPad(i,r=null){const s=padWas(games[cur].players[i],r);pad={i,r,v:s?String(Math.abs(s)):'',neg:s<0,first:r!=null};note='';drawPad();if(!$('pad').open)$('pad').showModal()}
 function key(k){
-  if(k==='±')pad.neg=!pad.neg;
+  if(k==='±'){if(!games[cur].players[pad.i].h)pad.neg=!pad.neg}
   else if(k==='⌫')pad.v=pad.v.slice(0,-1);
   else pad.v=((pad.first?'':pad.v)+k).replace(/^0+(?=\d)/,'').slice(0,6);
   pad.first=false;drawPad()}
 function snap(){undo.push(JSON.stringify(games[cur].players));if(undo.length>100)undo.shift()}
 function commit(next){
   const g=games[cur],p=g.players[pad.i],v=(pad.neg?-1:1)*(+pad.v||0)||0;
-  snap();if(pad.r!=null)p.s[pad.r]=v;else p.s.push(v);
+  snap();
+  if(p.h){if(typeof pad.r==='string')p.h[pad.r]=v;else if(pad.r!=null)p.s.splice(pad.r,1,...(v?[v]:[]));else if(v)p.s.push(v);else next=false}
+  else if(pad.r!=null)p.s[pad.r]=v;else p.s.push(v);
   save(g);drawGame();
-  if(next)openPad((pad.i+1)%g.players.length);else{$('pad').close()}}
+  if(next)openPad(p.h?pad.i:(pad.i+1)%g.players.length);else{$('pad').close()}}
 const toTurn=()=>{const g=games[cur];if(g?.kind==='yahtzee')who=turn(g)};
 function show(){toTurn();$('home').hidden=!!cur;$('game').hidden=!cur;if(cur)drawGame();else{drawSet();drawPast()}awake()}
 function begin(o){const now=Date.now(),g={id:'g'+now.toString(36)+Math.random().toString(36).slice(2,6),made:now,kind:o.kind||'pad',name:o.name,low:o.low,target:o.target,done:false,players:o.players};save(g);cur=g.id;who=0;undo=[];note='';show()}
@@ -335,8 +359,10 @@ $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){set.kind=t;drawSet()}};
 $('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.w;note='';drawGame()}};
 $('fnx').onclick=()=>{who=(who+1)%games[cur].players.length;drawFarm();$('who').children[who].scrollIntoView({inline:'center',block:'nearest'})};
 $('farm').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  const g=games[cur],a=g.players[who].a,k=b.closest('.fr').dataset.f,c=A.find(x=>x.k===k);
-  if(b.dataset.h)a.house=+b.dataset.h;else a[k]=Math.min(c.max??99,Math.max(c.min??0,a[k]+ +b.dataset.s));
+  const g=games[cur],p=g.players[who],a=sheet(p),d=b.dataset,c=rows(p).find(x=>x.k===b.closest('.fr').dataset.f),k=fk(c,a);
+  if(d.ty)return openPad(who,d.ty==='cards'?null:d.ty);if(d.cd)return openPad(who,+d.cd);
+  if(d.side)for(const x of g.players)x.h.side=+d.side; // everyone plays on the same side
+  else if(d.h)a.house=+d.h;else a[k]=Math.min(c.max??99,Math.max(k==='isl'?1:c.min??0,a[k]+ +d.s));
   save(g);drawFarm()};
 $('yz').onclick=e=>{const b=e.target.closest('[data-y]');if(b)openBox(b.dataset.y)};
 $('yt').onclick=e=>{if(e.target.dataset.close!=null)$('yd').close()};

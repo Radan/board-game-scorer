@@ -1,6 +1,6 @@
 # Board game scorer
 
-An installable, offline score keeper for 2–8 players, with an end-of-game farm calculator for Agricola and score cards for Yahtzee. Plain HTML, CSS and JavaScript: no build step, no dependencies.
+An installable, offline score keeper for 2–8 players, with end-of-game calculators for Agricola and Harmonies and score cards for Yahtzee. Plain HTML, CSS and JavaScript: no build step, no dependencies.
 
 ## Run locally
 
